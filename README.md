@@ -56,10 +56,14 @@ Check current PR status and branch revisions before starting new work.
 | `feature/cost-accounted-f1r3node` | Separate cost-accounting runtime, [#4](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/4) | Outside this regular-node integration. Review its node/client pair separately. |
 
 The Cargo Git dependency pins `F1R3FLY-io/rust-client` at
-`2fedf97e66a56b7a0b4cce06eb546d36c221b58e`, the `dev` merge of
-[Rust client PR #103](https://github.com/F1R3FLY-io/rust-client/pull/103).
-It reads structured gRPC queue causes and supports legacy queue messages.
-It includes the refusal reconciliation and verdict handling from
+`572b90a975002eece75e9fddd2d4dad766f2bb3a`, the `dev` merge of
+[Rust client PR #105](https://github.com/F1R3FLY-io/rust-client/pull/105).
+It reads `minPhloPrice`, `maxPhloLimit` and the native token decimals from
+`DeployServiceV1.Status` on the deploy connection and rejects a signing price
+below the validator minimum before signing. It keeps the structured gRPC queue
+causes and legacy queue messages from
+[Rust client PR #103](https://github.com/F1R3FLY-io/rust-client/pull/103) and
+the refusal reconciliation and verdict handling from
 [Rust client PR #86](https://github.com/F1R3FLY-io/rust-client/pull/86).
 Its node protocol crates are pinned to `aca631e2ed02f73170558fbc3194efa48b9f1876`.
 The library preserves ASI metadata, exact raw-dust amounts and the
