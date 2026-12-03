@@ -133,7 +133,8 @@ VALIDATOR_HTTP_URL=http://127.0.0.1:40413
 OBSERVER_HTTP_URL=http://127.0.0.1:40453
 OUTPUT_DIR=./credentials
 EXPECTED_TOKEN_SYMBOL=ASI
-SHARD_ID=root
+# Optional pin. Transfers discover the shard and check that validator and observer agree.
+# SHARD_ID=root
 VERBOSE_LOGS=false
 GRAPHQL_URL=wss://your-gateway.example/v1/graphql
 GRAPHQL_TIMEOUT_SECONDS=30

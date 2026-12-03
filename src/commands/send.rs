@@ -124,7 +124,7 @@ pub async fn handle_send(to: &str, value: &str, retry_deployer_share: bool) -> R
     let config = Config::from_env()?;
     let (wallet, key) = config.signing_wallet()?;
     let token = metadata(&config).await?;
-    let validator = validator_metadata(&config).await?;
+    let validator = validator_metadata(&config, &token.shard_id).await?;
     let balance = get_balance(&config, &wallet.address).await?;
     ensure!(
         balance.dust >= amount,
@@ -136,7 +136,7 @@ pub async fn handle_send(to: &str, value: &str, retry_deployer_share: bool) -> R
         key.clone(),
     )
     .with_observer(config.observer_http.clone());
-    connection.shard_id = config.shard_id.clone();
+    connection.shard_id = validator.shard_id;
     connection.finalization_timeout_secs = config.max_wait;
     connection.poll_interval_secs = config.check_interval;
     let manager = F1r3flyConnectionManager::new(connection)?;
