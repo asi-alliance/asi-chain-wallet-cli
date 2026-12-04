@@ -7,10 +7,14 @@ pub async fn metadata(config: &Config) -> Result<NodeStatus> {
     validate_metadata(config, fetch_status(&config.observer_http).await?)
 }
 
-pub async fn validator_metadata(config: &Config) -> Result<NodeStatus> {
+pub async fn validator_metadata(config: &Config, observer_shard: &str) -> Result<NodeStatus> {
     let status = fetch_status(&config.validator_http).await?;
     let unreported_cap = status.get("maxPhloLimit").is_some_and(Value::is_null);
     let validated = validate_metadata(config, status)?;
+    ensure!(
+        validated.shard_id == observer_shard,
+        "Validator and observer report different shards"
+    );
     ensure!(
         !unreported_cap,
         "Validator has not reported its maximum Phlo limit yet"
@@ -32,7 +36,14 @@ fn validate_metadata(config: &Config, status: Value) -> Result<NodeStatus> {
         status.native_token_symbol
     );
     ensure!(
-        status.shard_id == config.shard_id,
+        !status.shard_id.trim().is_empty(),
+        "Node reported an empty shard ID"
+    );
+    ensure!(
+        config
+            .shard_id
+            .as_ref()
+            .is_none_or(|pin| pin == &status.shard_id),
         "Node shard does not match SHARD_ID"
     );
     Ok(status)
@@ -75,7 +86,7 @@ mod tests {
             verbose_logs: false,
             graphql_url: String::new(),
             graphql_timeout: std::time::Duration::from_secs(1),
-            shard_id: "root".into(),
+            shard_id: None,
             expected_token_symbol: "ASI".into(),
             max_wait: 480,
             check_interval: 5,
@@ -114,9 +125,33 @@ mod tests {
         let endpoint =
             Endpoint::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-        let metadata = validator_metadata(&config(&endpoint)).await;
+        let metadata = validator_metadata(&config(&endpoint), "root").await;
         server.abort();
         metadata
+    }
+
+    #[tokio::test]
+    async fn validator_must_match_the_observer_shard_before_signing() {
+        let mut validator = status();
+        validator["shardId"] = json!("other");
+        let error = validator_metadata_at(validator).await.unwrap_err();
+        assert!(error.to_string().contains("different shards"));
+    }
+
+    #[test]
+    fn discovers_non_root_shards_and_checks_explicit_pins() {
+        let mut config = config(&Endpoint::parse("http://localhost:40403").unwrap());
+        let mut node = status();
+        node["shardId"] = json!("public-test");
+        assert_eq!(
+            validate_metadata(&config, node.clone()).unwrap().shard_id,
+            "public-test"
+        );
+        config.shard_id = Some("root".into());
+        assert!(validate_metadata(&config, node.clone()).is_err());
+        config.shard_id = None;
+        node["shardId"] = json!(" ");
+        assert!(validate_metadata(&config, node).is_err());
     }
 
     #[tokio::test]

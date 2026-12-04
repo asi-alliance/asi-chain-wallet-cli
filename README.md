@@ -56,16 +56,19 @@ Check current PR status and branch revisions before starting new work.
 | `feature/cost-accounted-f1r3node` | Separate cost-accounting runtime, [#4](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/4) | Outside this regular-node integration. Review its node/client pair separately. |
 
 The Cargo Git dependency pins `F1R3FLY-io/rust-client` at
-`572b90a975002eece75e9fddd2d4dad766f2bb3a`, the `dev` merge of
-[Rust client PR #105](https://github.com/F1R3FLY-io/rust-client/pull/105).
-It reads `minPhloPrice`, `maxPhloLimit` and the native token decimals from
-`DeployServiceV1.Status` on the deploy connection and rejects a signing price
-below the validator minimum before signing. It keeps the structured gRPC queue
-causes and legacy queue messages from
-[Rust client PR #103](https://github.com/F1R3FLY-io/rust-client/pull/103) and
-the refusal reconciliation and verdict handling from
-[Rust client PR #86](https://github.com/F1R3FLY-io/rust-client/pull/86).
-Its node protocol crates are pinned to `aca631e2ed02f73170558fbc3194efa48b9f1876`.
+`c4b8a7044e22fea05b9a42e5bc4889f75346d920`, the head of
+[Rust client PR #107](https://github.com/F1R3FLY-io/rust-client/pull/107).
+It discovers the signing shard from `DeployServiceV1.Status` on the deploy
+connection, shares the resolved shard across cloned clients and refuses to sign
+when the node advertises a shard that differs from an explicit pin. It reads
+`minPhloPrice`, `maxPhloLimit` and the native token decimals from the same
+status response and rejects a signing price below the validator minimum before
+signing. It keeps the structured gRPC queue causes and legacy queue messages
+from [Rust client PR #103](https://github.com/F1R3FLY-io/rust-client/pull/103)
+and the refusal reconciliation and verdict handling from
+[Rust client PR #86](https://github.com/F1R3FLY-io/rust-client/pull/86), and
+removes the yanked `pin-project-lite` release from the dependency graph.
+Its node protocol crates are pinned to `21c50a9dd3d513a8db2e834e8fc41d026a03787f`.
 The library preserves ASI metadata, exact raw-dust amounts and the
 `rho:vault:system` transfer ABI; its CLI remains disabled.
 Send reads the submitting validator's `/api/status` once before signing and
@@ -133,7 +136,8 @@ VALIDATOR_HTTP_URL=http://127.0.0.1:40413
 OBSERVER_HTTP_URL=http://127.0.0.1:40453
 OUTPUT_DIR=./credentials
 EXPECTED_TOKEN_SYMBOL=ASI
-SHARD_ID=root
+# Optional pin. Transfers discover the shard and check that validator and observer agree.
+# SHARD_ID=root
 VERBOSE_LOGS=false
 GRAPHQL_URL=wss://your-gateway.example/v1/graphql
 GRAPHQL_TIMEOUT_SECONDS=30
