@@ -136,7 +136,7 @@ pub async fn handle_send(to: &str, value: &str, retry_deployer_share: bool) -> R
         key.clone(),
     )
     .with_observer(config.observer_http.clone());
-    connection.shard_id = validator.shard_id;
+    connection.shard_id = Some(validator.shard_id);
     connection.finalization_timeout_secs = config.max_wait;
     connection.poll_interval_secs = config.check_interval;
     let manager = F1r3flyConnectionManager::new(connection)?;

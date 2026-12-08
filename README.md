@@ -3,7 +3,7 @@
 # ASI Chain Wallet CLI
 
 [![Status](https://img.shields.io/badge/Status-BETA-FFA500?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli)
-[![Version](https://img.shields.io/badge/Version-0.1.0-A8E6A3?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli/releases)
+[![Version](https://img.shields.io/badge/Version-0.2.0-A8E6A3?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli/releases)
 [![License](https://img.shields.io/badge/License-Apache%202.0-1A1A1A?style=for-the-badge)](LICENSE)
 [![Docs](https://img.shields.io/badge/Docs-Available-C4F0C1?style=for-the-badge)](https://docs.asichain.io)
 
@@ -55,12 +55,14 @@ Check current PR status and branch revisions before starting new work.
 | `fix/asi-client-029-node-046` | Source of merged [#6](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/6), candidate `8f6c20e` | Historical review/image source; continue development from dev. |
 | `feature/cost-accounted-f1r3node` | Separate cost-accounting runtime, [#4](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/4) | Outside this regular-node integration. Review its node/client pair separately. |
 
-The Cargo Git dependency pins `F1R3FLY-io/rust-client` at
-`c4b8a7044e22fea05b9a42e5bc4889f75346d920`, the head of
-[Rust client PR #107](https://github.com/F1R3FLY-io/rust-client/pull/107).
-It discovers the signing shard from `DeployServiceV1.Status` on the deploy
-connection, shares the resolved shard across cloned clients and refuses to sign
-when the node advertises a shard that differs from an explicit pin. It reads
+The Cargo Git dependency pins `F1R3FLY-io/rust-client` release
+[`v0.3.2`](https://github.com/F1R3FLY-io/rust-client/releases/tag/v0.3.2) at
+`51b788ee2e6e994a04967bc1a53a0920c1661593`; its tree matched the
+`rust-client` `dev` merge `e2ce43e` when selected. It discovers the signing shard from
+`DeployServiceV1.Status` on the deploy connection, shares the resolved shard
+across cloned clients and refuses to sign when the node advertises a shard that
+differs from an explicit pin. It compares a shard pin exactly and reports a
+pruned deploy state with an archive-node hint. It reads
 `minPhloPrice`, `maxPhloLimit` and the native token decimals from the same
 status response and rejects a signing price below the validator minimum before
 signing. It keeps the structured gRPC queue causes and legacy queue messages

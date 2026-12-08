@@ -126,7 +126,7 @@ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
 name = "asi-chain-wallet-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2044,8 +2044,8 @@ dependencies = [
 
 [[package]]
 name = "node_cli"
-version = "0.3.1"
-source = "git+https://github.com/F1R3FLY-io/rust-client.git?rev=c4b8a7044e22fea05b9a42e5bc4889f75346d920#c4b8a7044e22fea05b9a42e5bc4889f75346d920"
+version = "0.3.2"
+source = "git+https://github.com/F1R3FLY-io/rust-client.git?rev=51b788ee2e6e994a04967bc1a53a0920c1661593#51b788ee2e6e994a04967bc1a53a0920c1661593"
 dependencies = [
  "blake2",
  "bs58",
