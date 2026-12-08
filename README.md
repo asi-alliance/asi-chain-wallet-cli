@@ -219,11 +219,11 @@ gRPC tip reads to the validator while its HTTP event link is disconnected.
 The test submits a signed transfer through that queue and checks the CLI's exit
 status, original deploy ID, refusal reason, retry guidance and recipient balance.
 The queue fixture uses `DEPLOY_QUEUE_IMAGE`, defaulting to the published ASI node
-build `0380cbbd494c`
-(`public.ecr.aws/l2u2v4a8/asi-chain/node-rust@sha256:65e732bfaf26025a94216c529da8baad2049b4b561ffe0d44c3a547f0f3834c8`),
-because the older validator image does not ship the queue binary. Full
-history/export acceptance
-against the deployed Hasura schema remains a separate staging requirement.
+build `16ee8e90824c`
+(`public.ecr.aws/l2u2v4a8/asi-chain/node-rust@sha256:f82c11fdfd2ccc23c2c63c6ebb804ea7ca5e1c9290ce7461857ae173792d730d`),
+because the older validator image does not ship the queue binary. This build
+includes the queue's `cause` metadata. Full history/export acceptance against
+the deployed Hasura schema remains a separate staging requirement.
 
 ## Commands
 
