@@ -39,4 +39,4 @@ jobs:
             | tar -xz -C "$HOME/.cargo/bin" --strip-components=1
           cargo-audit --version
       - name: Audit the lockfile
-        run: cargo-audit
+        run: cargo-audit audit
