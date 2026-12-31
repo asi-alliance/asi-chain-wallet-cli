@@ -55,6 +55,9 @@ Check current PR status and branch revisions before starting new work.
 | `fix/asi-client-029-node-046` | Source of merged [#6](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/6), candidate `8f6c20e` | Historical review/image source; continue development from dev. |
 | `feature/cost-accounted-f1r3node` | Separate cost-accounting runtime, [#4](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/4) | Outside this regular-node integration. Review its node/client pair separately. |
 
+The default profile uses the classic vault. The opt-in [Protocol 7 profile](#protocol-7-payments)
+uses native wallet calls over HTTP with the same pinned client.
+
 The Cargo Git dependency pins `F1R3FLY-io/rust-client` release
 [`v0.3.3`](https://github.com/F1R3FLY-io/rust-client/releases/tag/v0.3.3) at
 `9bf296a5b57a6f6e1fc0eec1782ccb8b200e5964`; its tree matched the
@@ -74,7 +77,7 @@ Its node protocol crates are pinned to `21c50a9dd3d513a8db2e834e8fc41d026a03787f
 The client now checks the deploy window before signing and no longer depends on Rholang.
 The library preserves ASI metadata, exact raw-dust amounts and the
 `rho:vault:system` transfer ABI; its CLI remains disabled.
-Send reads the submitting validator's `/api/status` once before signing and
+Classic send reads the submitting validator's `/api/status` once before signing and
 checks its token symbol and shard. It uses the exact minimum Phlo price with a
 floor of one and signs with a uint256 price, subject to the client checking that
 price × Phlo limit fits in uint256. The transfer Phlo limit is capped at the
@@ -172,9 +175,57 @@ public URL. Secure WebSocket (`wss`) transport is enabled.
 `DEPLOY_CHECK_INTERVAL_SECONDS` to 5. Both must be positive; the poll interval
 must not exceed the total wait budget.
 
+### Protocol 7 payments
+
+Use a separate configuration for a native ASI network. Obtain the expected
+network ID, shard and block-zero hash from its operator. Replace the examples
+below before using the wallet. The HTTP base URLs may include gateway paths.
+Leave off the trailing `/api`. This profile needs no gRPC endpoint.
+
+```dotenv
+PROTOCOL_VERSION=7
+NETWORK_ID=example-network
+SHARD_ID=example-shard
+GENESIS_HASH=<64 hex characters>
+VALIDATOR_HTTP_URL=https://node.example/validator
+OBSERVER_HTTP_URL=https://node.example
+OUTPUT_DIR=./credentials
+```
+
+`balance` checks the archive observer's role, readiness, identity, genesis,
+Protocol 7, accounting authority 8 and ASI with 18 decimals. It reads
+`rho:rev:wallet` at a finalized post-state and prints the block hash and exact
+balance. Both `send` and `reconcile` check the validator too. Each route must
+serve `GET /api/status` and `GET /api/blocks/0/0`.
+
+```bash
+cargo run -- balance
+# One ASI in raw dust
+cargo run -- send --to <recipient-address> --amount 1000000000000000000
+cargo run -- reconcile --deploy-id <original-deploy-id>
+```
+
+`send` defaults to the validator's minimum price (at least 1 dust per phlo)
+and a limit of 20,000 phlo capped by the validator. Optional `PHLO_PRICE` and
+`PHLO_LIMIT` overrides must be positive integers within the validator's limits.
+The wallet requires enough dust for the amount plus price × limit. This maximum
+fee must fit in `u64`. The amount and balance retain uint256 precision.
+
+Save the printed genesis and deploy ID. The wallet submits once, then checks
+canonical finalization, a matching `Completed` receipt and a positive payment
+reply at a later finalized post-state. It requests both resulting balances at
+that same hash. A timeout, missing result or lost response can leave the
+payment unconfirmed. Keep the same network settings and run `reconcile` with
+the original ID. This performs one read-only check without a wallet file.
+It checks the result of a transfer sent by this CLI. A positive reply from an
+arbitrary contract does not establish a payment. Never repeat `send` to poll.
+
+This mode disables `--retry-deployer-share`, `history` and `export`. Omit
+`PROTOCOL_VERSION` or set it to `classic` for the existing behavior.
+
 ## Deploy admission refusals
 
-The client reports explicit refusals from node admission and from the deploy queue.
+In classic mode the client reports explicit refusals from node admission and from the deploy queue.
 The CLI shows the original deploy ID and offers retry guidance for retryable
 refusals. A rejection after queue admission is a terminal transfer failure.
 Submission and confirmation timeouts keep the unknown-outcome warning and direct
@@ -271,7 +322,9 @@ Transfer tokens to another address:
 cargo run -- send --to <recipient-address> --amount <amount>
 ```
 
-`send` submits the signed transfer once by default. To allow one retry of the
+For native ASI, follow [Protocol 7 payments](#protocol-7-payments).
+
+Classic `send` submits the signed transfer once by default. To allow one retry of the
 same signed bytes within this invocation, add `--retry-deployer-share`. The
 CLI waits for the queue's `retry-after` only when the queue identifies the
 sender's share limit and the wait fits before expiration. A second refusal

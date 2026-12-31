@@ -36,6 +36,12 @@ pub enum Commands {
         retry_deployer_share: bool,
     },
 
+    /// Check the original Protocol 7 deploy once, without signing or resubmitting.
+    Reconcile {
+        #[arg(long)]
+        deploy_id: String,
+    },
+
     #[command(visible_alias = "hist")]
     History {
         #[arg(short, long)]
@@ -76,12 +82,20 @@ async fn main() -> ExitCode {
 
     let result = match &cli.command {
         Some(Commands::Create { save }) => handle_create_wallet(*save),
-        Some(Commands::Balance {}) => handle_get_balance().await,
+        Some(Commands::Balance {}) => handle_get_balance(&config).await,
         Some(Commands::Send {
             to,
             amount,
             retry_deployer_share,
-        }) => handle_send(to, amount, *retry_deployer_share).await,
+        }) => handle_send(&config, to, amount, *retry_deployer_share).await,
+        Some(Commands::Reconcile { deploy_id }) => protocol7::reconcile(&config, deploy_id).await,
+        Some(Commands::History { .. } | Commands::Export { .. })
+            if matches!(config.protocol, config::Protocol::Native(_)) =>
+        {
+            Err(anyhow::anyhow!(
+                "Protocol 7 transfer history and export are unavailable"
+            ))
+        }
         Some(Commands::History { limit }) => handle_get_history(&config, *limit).await,
         Some(Commands::Export {
             format,

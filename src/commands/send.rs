@@ -1,5 +1,5 @@
 use crate::balance::{get_balance, metadata, validator_metadata};
-use crate::config::Config;
+use crate::config::{Config, Protocol};
 use anyhow::{Result, anyhow, ensure};
 use node_cli::{
     ConnectionConfig, DeployAdmissionReason, DeployOptions, DeployResult, F1r3flyConnectionManager,
@@ -121,20 +121,34 @@ async fn submit_transfer(
     manager.submit_and_wait(signed).await
 }
 
-pub async fn handle_send(to: &str, value: &str, retry_deployer_share: bool) -> Result<()> {
+pub async fn handle_send(
+    config: &Config,
+    to: &str,
+    value: &str,
+    retry_deployer_share: bool,
+) -> Result<()> {
     let amount = transfer_amount(value)?;
     node_cli::vault::validate_address(to)?;
-    let config = Config::from_env()?;
+    let validator_grpc = match &config.protocol {
+        Protocol::Classic { validator_grpc } => validator_grpc,
+        Protocol::Native(profile) => {
+            ensure!(
+                !retry_deployer_share,
+                "Protocol 7 transfers cannot be retried automatically"
+            );
+            return super::protocol7::send(config, profile, to, &amount).await;
+        }
+    };
     let (wallet, key) = config.signing_wallet()?;
-    let token = metadata(&config).await?;
-    let validator = validator_metadata(&config, &token.shard_id).await?;
-    let balance = get_balance(&config, &wallet.address).await?;
+    let token = metadata(config).await?;
+    let validator = validator_metadata(config, &token.shard_id).await?;
+    let balance = get_balance(config, &wallet.address).await?;
     ensure!(
         balance.dust >= amount,
         "Insufficient balance to complete the transfer"
     );
     let mut connection = ConnectionConfig::new(
-        config.validator_grpc.clone(),
+        validator_grpc.clone(),
         config.validator_http.clone(),
         key.clone(),
     )

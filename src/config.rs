@@ -5,8 +5,24 @@ use std::{env, fs, path::Path, time::Duration};
 use crate::models::{WalletIdentity, WalletInfo};
 
 #[derive(Debug, Clone)]
+pub enum Protocol {
+    Classic { validator_grpc: Endpoint },
+    Native(NativeProfile),
+}
+
+#[derive(Debug, Clone)]
+pub struct NativeProfile {
+    pub network: String,
+    pub shard: String,
+    pub genesis: String,
+    pub price: Option<u64>,
+    pub limit: Option<u64>,
+    pub http: reqwest::Client,
+}
+
+#[derive(Debug, Clone)]
 pub struct Config {
-    pub validator_grpc: Endpoint,
+    pub protocol: Protocol,
     pub validator_http: Endpoint,
     pub observer_http: Endpoint,
     pub output_dir: String,
@@ -17,6 +33,10 @@ pub struct Config {
     pub expected_token_symbol: String,
     pub max_wait: u32,
     pub check_interval: u64,
+}
+
+pub fn is_hash(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Config {
@@ -73,12 +93,49 @@ impl Config {
             check_interval <= u64::from(max_wait),
             "Poll interval must not exceed the wait budget"
         );
+        let expected_token_symbol = get("EXPECTED_TOKEN_SYMBOL").unwrap_or_else(|| "ASI".into());
+        let protocol = match get("PROTOCOL_VERSION").as_deref() {
+            None | Some("classic") => Protocol::Classic {
+                validator_grpc: endpoint(
+                    "VALIDATOR_GRPC_URL",
+                    "VALIDATOR_HOST",
+                    "VALIDATOR_GRPC_PORT",
+                )?,
+            },
+            Some("7") => {
+                let identity = |name| -> Result<String> {
+                    let value = required(name)?;
+                    ensure!(!value.is_empty() && value.trim() == value, "Invalid {name}");
+                    Ok(value)
+                };
+                let genesis = identity("GENESIS_HASH")?;
+                ensure!(is_hash(&genesis), "Invalid GENESIS_HASH");
+                ensure!(expected_token_symbol == "ASI", "Protocol 7 requires ASI");
+                // Custom post-state reads must honor the same trust roots and timeouts as submission.
+                let mut http = reqwest::Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .connect_timeout(connect_timeout)
+                    .timeout(timeout);
+                if let Some(pem) = &ca {
+                    http = http.tls_built_in_root_certs(false);
+                    for cert in reqwest::Certificate::from_pem_bundle(pem)? {
+                        http = http.add_root_certificate(cert);
+                    }
+                }
+                let optional = |key| get(key).map(|_| positive(key, 1)).transpose();
+                Protocol::Native(NativeProfile {
+                    network: identity("NETWORK_ID")?,
+                    shard: identity("SHARD_ID")?,
+                    genesis,
+                    limit: optional("PHLO_LIMIT")?,
+                    price: optional("PHLO_PRICE")?,
+                    http: http.build()?,
+                })
+            }
+            Some(_) => anyhow::bail!("PROTOCOL_VERSION must be classic or 7"),
+        };
         Ok(Self {
-            validator_grpc: endpoint(
-                "VALIDATOR_GRPC_URL",
-                "VALIDATOR_HOST",
-                "VALIDATOR_GRPC_PORT",
-            )?,
+            protocol,
             validator_http: endpoint(
                 "VALIDATOR_HTTP_URL",
                 "VALIDATOR_HOST",
@@ -93,7 +150,7 @@ impl Config {
             graphql_url: get("GRAPHQL_URL").unwrap_or_default(),
             graphql_timeout: Duration::from_secs(positive("GRAPHQL_TIMEOUT_SECONDS", 30)?),
             shard_id: get("SHARD_ID"),
-            expected_token_symbol: get("EXPECTED_TOKEN_SYMBOL").unwrap_or_else(|| "ASI".into()),
+            expected_token_symbol,
             max_wait,
             check_interval,
         })

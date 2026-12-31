@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, Protocol};
 use anyhow::{Result, ensure};
 use node_cli::{Balance, Endpoint, NodeHttp, f1r3fly_api::NodeStatus};
 use serde_json::Value;
@@ -55,11 +55,13 @@ pub async fn get_balance(config: &Config, address: &str) -> Result<Balance> {
         .await?)
 }
 
-pub async fn handle_get_balance() -> Result<()> {
-    let config = Config::from_env()?;
+pub async fn handle_get_balance(config: &Config) -> Result<()> {
     let wallet = config.wallet_identity()?;
-    let token = metadata(&config).await?;
-    let balance = get_balance(&config, &wallet.address).await?;
+    if let Protocol::Native(profile) = &config.protocol {
+        return super::protocol7::balance(config, profile, &wallet.address).await;
+    }
+    let token = metadata(config).await?;
+    let balance = get_balance(config, &wallet.address).await?;
     println!("Wallet balance: {} dust", balance.dust);
     if let Some(decimals) = token.native_token_decimals {
         println!(
@@ -79,7 +81,9 @@ mod tests {
 
     fn config(validator: &Endpoint) -> Config {
         Config {
-            validator_grpc: validator.clone(),
+            protocol: Protocol::Classic {
+                validator_grpc: validator.clone(),
+            },
             validator_http: validator.clone(),
             observer_http: validator.clone(),
             output_dir: String::new(),
