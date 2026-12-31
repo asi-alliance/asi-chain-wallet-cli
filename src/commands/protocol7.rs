@@ -144,7 +144,12 @@ impl Network<'_> {
                 "last-finalized-block?view=summary",
             )
             .await?;
-        Ok(block_hash(&block)?.to_owned())
+        let info = block.get("blockInfo").unwrap_or(&block);
+        ensure!(
+            info["isFinalized"] == true,
+            "Observer did not confirm block finality"
+        );
+        Ok(block_hash(info)?.to_owned())
     }
 
     async fn post_state(&self, path: &str, body: Value, hash: &str) -> Result<Option<RhoValue>> {
@@ -174,6 +179,23 @@ impl Network<'_> {
             .await?
             .context("No native balance at the requested block")?;
         Ok(reply.as_amount()?)
+    }
+
+    async fn payment_reply(&self, id: &str, hash: &str) -> Result<Option<bool>> {
+        let reply = self
+            .post_state(
+                "data-at-name-by-block-hash",
+                json!({
+                    "name": {"UnforgDeploy": {"data": id}},
+                    "blockHash": hash,
+                    "usePreStateHash": false
+                }),
+                hash,
+            )
+            .await?;
+        reply
+            .map(|value| value.as_bool().context("Invalid native payment reply"))
+            .transpose()
     }
 
     async fn outcome(&self, id: &str) -> Result<Option<String>> {
@@ -213,16 +235,37 @@ impl Network<'_> {
         ensure!(receipt["deployId"] == id, "Receipt deploy ID mismatch");
         match receipt["status"].as_str() {
             Some("pending" | "unknown" | "ordered") => return Ok(None),
-            Some("executed") => (),
-            Some("notRetained") => {
-                bail!("Receipt no longer retained. Check an archive before assuming settlement")
-            }
+            Some("executed" | "notRetained") => (),
             _ => bail!("Unrecognized or rejected receipt"),
         }
         ensure!(
-            block_hash(&receipt)? == order,
+            block_hash(&receipt)?.eq_ignore_ascii_case(order),
             "Receipt ordering hash mismatch"
         );
+        ensure!(
+            receipt["rejection"].is_null(),
+            "Conflicting receipt rejection"
+        );
+        if receipt["status"] == "notRetained" {
+            // The durable reply remains useful after the receipt cache expires.
+            // It cannot reconstruct the execution outcome or the charge.
+            let warning = "Full receipt no longer retained. Do not resubmit this payment.";
+            ensure!(
+                receipt["receipt"].is_null(),
+                "Conflicting archived receipt. {warning}"
+            );
+            let hash = self.finalized_hash().await.context(warning)?;
+            ensure!(
+                !hash.eq_ignore_ascii_case(order),
+                "Waiting for a later finalized block. {warning}"
+            );
+            let verdict = match self.payment_reply(id, &hash).await.context(warning)? {
+                Some(true) => "positive",
+                Some(false) => "negative",
+                None => "unavailable",
+            };
+            bail!("Durable deploy reply at finalized block {hash}: {verdict}. {warning}");
+        }
         let costs = &receipt["receipt"];
         let comm = costs["commPhlo"].as_u64().context("Missing commPhlo")?;
         let compute = costs["computePhlo"]
@@ -239,21 +282,13 @@ impl Network<'_> {
 
         // Settlement can become visible several finalized blocks after ordering.
         let hash = self.finalized_hash().await?;
-        if hash == order {
+        if hash.eq_ignore_ascii_case(order) {
             return Ok(None);
         }
-        let reply = self.post_state(
-            "data-at-name-by-block-hash",
-            json!({"name":{"UnforgDeploy":{"data":id}},"blockHash":hash,"usePreStateHash":false}),
-            &hash
-        ).await?;
-        match reply {
+        match self.payment_reply(id, &hash).await? {
             None => Ok(None),
-            Some(value) => {
-                ensure!(
-                    value.as_bool().context("Invalid native payment reply")?,
-                    "Native payment refused"
-                );
+            Some(false) => bail!("Native payment refused"),
+            Some(true) => {
                 println!("Ordering block: {order}");
                 println!("Completed: {comm} COMM phlo, {compute} compute phlo");
                 println!("Positive deploy reply at finalized block: {hash}");

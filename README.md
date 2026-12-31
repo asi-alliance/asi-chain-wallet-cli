@@ -195,7 +195,8 @@ OUTPUT_DIR=./credentials
 `balance` checks the archive observer's role, readiness, identity, genesis,
 Protocol 7, accounting authority 8 and ASI with 18 decimals. It reads
 `rho:rev:wallet` at a finalized post-state and prints the block hash and exact
-balance. Both `send` and `reconcile` check the validator too. Each route must
+balance. A missing or false `isFinalized` on the selected block stops the
+read. Both `send` and `reconcile` check the validator too. Each route must
 serve `GET /api/status` and `GET /api/blocks/0/0`.
 
 ```bash
@@ -219,6 +220,12 @@ payment unconfirmed. Keep the same network settings and run `reconcile` with
 the original ID. This performs one read-only check without a wallet file.
 It checks the result of a transfer sent by this CLI. A positive reply from an
 arbitrary contract does not establish a payment. Never repeat `send` to poll.
+
+If the receipt expires (`notRetained`), the CLI matches the deploy ID and
+ordering hash, then checks the durable reply at a later finalized block.
+It reports a positive, negative or unavailable reply and exits nonzero.
+The reply alone cannot recover the full receipt or prove the charge. Keep
+the original ID and do not resubmit.
 
 This mode disables `--retry-deployer-share`, `history` and `export`. Omit
 `PROTOCOL_VERSION` or set it to `classic` for the existing behavior.

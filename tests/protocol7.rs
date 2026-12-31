@@ -32,6 +32,15 @@ enum Case {
     NoReply,
     Refused,
     Delayed,
+    MissingFinality,
+    Unfinalized,
+    SameBlock,
+    Pruned,
+    PrunedRefused,
+    PrunedMissing,
+    PrunedWrongId,
+    PrunedWrongOrder,
+    PrunedSameBlock,
 }
 
 struct Gateway {
@@ -69,9 +78,14 @@ async fn route(
             };
             json!([{"blockInfo":{"blockNumber":0,"blockHash":hash}}])
         }
-        (Method::GET, "/api/last-finalized-block") => {
-            json!({"blockInfo":{"blockHash":finalized}})
-        }
+        (Method::GET, "/api/last-finalized-block") => match case {
+            MissingFinality => json!({"blockHash":finalized}),
+            Unfinalized => json!({"blockInfo":{"blockHash":finalized, "isFinalized":false}}),
+            SameBlock | PrunedSameBlock => {
+                json!({"blockHash":order.to_uppercase(), "isFinalized":true})
+            }
+            _ => json!({"blockInfo":{"blockHash":finalized, "isFinalized":true}}),
+        },
         (Method::POST, "/api/explore-deploy-by-block-hash") => {
             let query: Value = serde_json::from_slice(&body).unwrap();
             assert!(query["term"].as_str().unwrap().contains("rho:rev:wallet"));
@@ -112,18 +126,34 @@ async fn route(
                 Failed => "Exhausted",
                 _ => "Completed",
             };
-            json!({"deployId": if case==WrongReceipt {"other"} else {id}, "status":"executed",
-                "blockHash":if case==WrongOrder {genesis} else {order},
-                "receipt":{"outcome":outcome,"commPhlo":1,"computePhlo":100}})
+            let pruned = matches!(
+                case,
+                Pruned
+                    | PrunedRefused
+                    | PrunedMissing
+                    | PrunedWrongId
+                    | PrunedWrongOrder
+                    | PrunedSameBlock
+            );
+            let receipt =
+                (!pruned).then(|| json!({"outcome":outcome,"commPhlo":1,"computePhlo":100}));
+            json!({
+                "deployId": if matches!(case, WrongReceipt | PrunedWrongId) {"other"} else {id},
+                "status": if pruned {"notRetained"} else {"executed"},
+                "blockHash": if matches!(case, WrongOrder | PrunedWrongOrder) {genesis} else {order},
+                "receipt": receipt
+            })
         }
         (Method::POST, "/api/data-at-name-by-block-hash") => {
             let query: Value = serde_json::from_slice(&body).unwrap();
             let mut reads = gateway.reads.lock().unwrap();
             reads.push(query);
-            let expr = if case == NoReply || (case == Delayed && reads.len() == 1) {
+            let expr = if matches!(case, NoReply | PrunedMissing)
+                || (case == Delayed && reads.len() == 1)
+            {
                 json!([])
             } else {
-                json!([{"ExprBool":{"data":case!=Refused}}])
+                json!([{"ExprBool":{"data": !matches!(case, Refused | PrunedRefused)}}])
             };
             json!({"block":{"blockHash":finalized},"expr":expr})
         }
@@ -276,6 +306,8 @@ async fn reject_unsafe_configuration_and_insufficient_fee_before_submitting() {
         NoHeadroom,
         NoBalance,
         WrongPostState,
+        MissingFinality,
+        Unfinalized,
     ] {
         let f = Fixture::new(case).await;
         run(&mut f.send(), false).await;
@@ -308,11 +340,47 @@ async fn ordered_deploys_without_settlement_proof_never_report_payment() {
         (Failed, "Exhausted"),
         (NoReply, "pending"),
         (Refused, "payment refused"),
+        (MissingFinality, "block finality"),
+        (Unfinalized, "block finality"),
+        (SameBlock, "pending"),
+        (PrunedSameBlock, "later finalized block"),
+        (PrunedWrongId, "ID mismatch"),
+        (PrunedWrongOrder, "hash mismatch"),
     ] {
         let f = Fixture::new(case).await;
         let result = run(&mut f.command(&["reconcile", "--deploy-id", &id]), false).await;
         assert!(result.contains(expected), "{case:?} {result}");
         assert!(!result.contains("Positive deploy reply"));
         assert!(f.gateway.submits.lock().unwrap().is_empty());
+        if !matches!(case, NoReply | Refused) {
+            assert!(f.gateway.reads.lock().unwrap().is_empty());
+        }
     }
+}
+
+#[tokio::test]
+async fn pruned_receipt_reports_only_the_durable_reply_and_never_resubmits() {
+    use Case::*;
+    let id = "ab".repeat(70);
+    for (case, expected) in [
+        (Pruned, "positive"),
+        (PrunedRefused, "negative"),
+        (PrunedMissing, "unavailable"),
+    ] {
+        let f = Fixture::new(case).await;
+        let result = run(&mut f.command(&["reconcile", "--deploy-id", &id]), false).await;
+        assert!(result.contains(&format!(": {expected}. Full receipt no longer retained")));
+        assert!(result.contains("Do not resubmit"));
+        assert!(!result.contains("Completed:"));
+        assert!(f.gateway.submits.lock().unwrap().is_empty());
+        let reads = f.gateway.reads.lock().unwrap();
+        assert_eq!(reads.len(), 1);
+        assert_eq!(reads[0]["name"]["UnforgDeploy"]["data"], id);
+        assert_eq!(reads[0]["blockHash"], "c".repeat(64));
+    }
+    let f = Fixture::new(Pruned).await;
+    let result = run(&mut f.send(), false).await;
+    assert!(result.contains("Payment unconfirmed"));
+    assert!(!result.contains("Transfer complete"));
+    assert_eq!(f.gateway.submits.lock().unwrap().len(), 1);
 }
