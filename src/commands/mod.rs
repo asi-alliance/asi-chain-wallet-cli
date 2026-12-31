@@ -2,6 +2,7 @@ pub mod balance;
 pub mod export;
 pub mod history;
 pub mod keys;
+pub mod protocol7;
 pub mod send;
 
 pub use balance::handle_get_balance;
