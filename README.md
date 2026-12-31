@@ -3,7 +3,7 @@
 # ASI Chain Wallet CLI
 
 [![Status](https://img.shields.io/badge/Status-BETA-FFA500?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli)
-[![Version](https://img.shields.io/badge/Version-0.2.0-A8E6A3?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli/releases)
+[![Version](https://img.shields.io/badge/Version-0.2.1-A8E6A3?style=for-the-badge)](https://github.com/asi-alliance/asi-chain-wallet-cli/releases)
 [![License](https://img.shields.io/badge/License-Apache%202.0-1A1A1A?style=for-the-badge)](LICENSE)
 [![Docs](https://img.shields.io/badge/Docs-Available-C4F0C1?style=for-the-badge)](https://docs.asichain.io)
 
@@ -51,14 +51,14 @@ Check current PR status and branch revisions before starting new work.
 | Wallet CLI branch | Current role | Use for the current Rust-node integration |
 |---|---|---|
 | `dev` | Active integration branch | Start current work here. Wallet [#6](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/6) introduced the typed client integration. |
-| `main` | Repository default and release branch; still `cd5d37ce651119c39de58e910db538729948e270` while [#3](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/3) is open | Await the reviewed dev-to-main promotion for this integration. Main is a release branch, not deprecated. A plain default-branch clone currently gets older code. |
+| `main` | Repository default and release branch | Use `dev` for current integration work. |
 | `fix/asi-client-029-node-046` | Source of merged [#6](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/6), candidate `8f6c20e` | Historical review/image source; continue development from dev. |
 | `feature/cost-accounted-f1r3node` | Separate cost-accounting runtime, [#4](https://github.com/asi-alliance/asi-chain-wallet-cli/pull/4) | Outside this regular-node integration. Review its node/client pair separately. |
 
 The Cargo Git dependency pins `F1R3FLY-io/rust-client` release
-[`v0.3.2`](https://github.com/F1R3FLY-io/rust-client/releases/tag/v0.3.2) at
-`51b788ee2e6e994a04967bc1a53a0920c1661593`; its tree matched the
-`rust-client` `dev` merge `e2ce43e` when selected. It discovers the signing shard from
+[`v0.3.3`](https://github.com/F1R3FLY-io/rust-client/releases/tag/v0.3.3) at
+`9bf296a5b57a6f6e1fc0eec1782ccb8b200e5964`; its tree matched the
+`rust-client` `dev` merge `0c90f0b` when selected. It discovers the signing shard from
 `DeployServiceV1.Status` on the deploy connection, shares the resolved shard
 across cloned clients and refuses to sign when the node advertises a shard that
 differs from an explicit pin. It compares a shard pin exactly and reports a
@@ -71,6 +71,7 @@ and the refusal reconciliation and verdict handling from
 [Rust client PR #86](https://github.com/F1R3FLY-io/rust-client/pull/86), and
 removes the yanked `pin-project-lite` release from the dependency graph.
 Its node protocol crates are pinned to `21c50a9dd3d513a8db2e834e8fc41d026a03787f`.
+The client now checks the deploy window before signing and no longer depends on Rholang.
 The library preserves ASI metadata, exact raw-dust amounts and the
 `rho:vault:system` transfer ABI; its CLI remains disabled.
 Send reads the submitting validator's `/api/status` once before signing and
@@ -219,11 +220,11 @@ gRPC tip reads to the validator while its HTTP event link is disconnected.
 The test submits a signed transfer through that queue and checks the CLI's exit
 status, original deploy ID, refusal reason, retry guidance and recipient balance.
 The queue fixture uses `DEPLOY_QUEUE_IMAGE`, defaulting to the published ASI node
-build `0380cbbd494c`
-(`public.ecr.aws/l2u2v4a8/asi-chain/node-rust@sha256:65e732bfaf26025a94216c529da8baad2049b4b561ffe0d44c3a547f0f3834c8`),
-because the older validator image does not ship the queue binary. Full
-history/export acceptance
-against the deployed Hasura schema remains a separate staging requirement.
+build `16ee8e90824c`
+(`public.ecr.aws/l2u2v4a8/asi-chain/node-rust@sha256:f82c11fdfd2ccc23c2c63c6ebb804ea7ca5e1c9290ce7461857ae173792d730d`),
+because the older validator image does not ship the queue binary. This build
+includes the queue's `cause` metadata. Full history/export acceptance against
+the deployed Hasura schema remains a separate staging requirement.
 
 ## Commands
 

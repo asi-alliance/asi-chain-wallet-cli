@@ -1,0 +1,42 @@
+name: Security audit
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/audit.yml
+  push:
+    branches: [dev, main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wallet-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Pinned to the same release used for the lockfile review. The prebuilt
+  # binary is used on purpose: building cargo-audit with the repository's
+  # pinned nightly fails on current dependency releases that need newer
+  # stable features.
+  CARGO_AUDIT_VERSION: 0.23.0
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install cargo-audit
+        run: |
+          curl -sSfL "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-gnu-v${CARGO_AUDIT_VERSION}.tgz" \
+            | tar -xz -C "$HOME/.cargo/bin" --strip-components=1
+          cargo-audit --version
+      - name: Audit the lockfile
+        run: cargo-audit audit

@@ -62,6 +62,9 @@ fn send_error(id: &str, error: node_cli::Error) -> anyhow::Error {
                 (DeployAdmissionReason::QueueFull, Some(QueueCongestion::Storage)) => {
                     " Cause: storage. Wait for queue space, then sign with a current block height."
                 }
+                (DeployAdmissionReason::QueueFull, _) => {
+                    " Run send again to sign a new transfer at the current block height."
+                }
                 _ if reason.is_retryable() => " Please try again later.",
                 _ => "",
             };
@@ -249,6 +252,10 @@ mod tests {
                 );
             } else {
                 assert!(!message.contains("Cause:"), "{message}");
+                assert!(
+                    message.contains("Run send again to sign a new transfer"),
+                    "{message}"
+                );
             }
             if let Some(wait) = wait {
                 assert!(
